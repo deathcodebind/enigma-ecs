@@ -28,8 +28,13 @@ func (tp TimePlugin) Build(app PluginContext) {
 }
 
 // ============================================================================
-// 可配置插件示例：LogPlugin（使用 Builder 模式）
+// 可配置插件示例：LogPlugin（仅用于演示 Builder 模式）
 // ============================================================================
+//
+// 注意：实际的日志系统是框架内置的，不需要插件化
+// LogPlugin 仅作为演示 Builder 模式的用法示例
+// 框架的日志功能直接通过 app.EnableDebugLog() 和 pkg/log 包访问
+// 不建议用户创建自己的 LogPlugin
 
 // LogLevel 日志级别
 type LogLevel int
@@ -42,7 +47,7 @@ const (
 	LogLevelError
 )
 
-// LogPlugin 日志插件（内部结构）
+// LogPlugin 日志插件示例（仅供参考，实际日志系统是内置的）
 type LogPlugin struct {
 	prefix  string
 	level   LogLevel
@@ -54,7 +59,8 @@ func (lp LogPlugin) Build(app PluginContext) {
 	if !lp.enabled {
 		return
 	}
-	// 在这里注册日志系统
+	// 这只是一个演示，实际日志系统是框架内置的
+	// 使用 app.EnableDebugLog() 启用框架日志诊断
 	_ = app.GetBuilder()
 }
 
@@ -99,10 +105,14 @@ func (lpb *LogPluginBuilder) Build() Plugin {
 }
 
 // ============================================================================
-// 可配置插件示例：SchedulePlugin（使用 Builder 模式）
+// 可配置插件示例：SchedulePlugin（仅用于演示 Builder 模式）
 // ============================================================================
+//
+// 注意：调度系统是框架内置的，不需要插件化
+// SchedulePlugin 仅作为演示 Builder 模式链式调用的用法示例
+// 实际的调度配置通过 UpdateLoopConfig 直接设置
 
-// SchedulePlugin 调度系统插件
+// SchedulePlugin 调度系统插件示例
 type SchedulePlugin struct {
 	targetFPS     int
 	fixedTimeStep bool
@@ -112,7 +122,7 @@ type SchedulePlugin struct {
 // Build 实现 Plugin 接口
 func (sp SchedulePlugin) Build(app PluginContext) {
 	_ = app.GetBuilder()
-	// 配置调度系统
+	// 这是一个演示，实际的调度是通过 UpdateLoopConfig 配置的
 }
 
 // SchedulePluginBuilder 调度插件构建器
@@ -159,12 +169,13 @@ func (spb *SchedulePluginBuilder) Build() Plugin {
 // ============================================================================
 
 // CorePlugins 返回核心插件集合
+//
+// 设计原则：
+// - 事件系统、日志系统等框架基础设施始终内置，不需插件化
+// - 只有可选的、独立的功能才适合插件化（如 TimePlugin）
 func CorePlugins() Plugins {
 	return NewPlugins(
-		TimePlugin{}, // 简单插件，直接使用
-		// 未来可以添加更多核心插件
-		// LogPlugin{},
-		// EventPlugin{},
+		TimePlugin{}, // 唯一可插件化的核心功能
 	)
 }
 
@@ -178,19 +189,19 @@ func GraphicsPlugins() Plugins {
 }
 
 // DefaultPlugins 返回默认插件集合
-// 包含运行基本应用所需的所有插件
+// 包含运行基本应用所需的所有可选插件
+// 注意：事件系统、日志系统等是内置的，不在此处
 func DefaultPlugins() Plugins {
 	return NewPlugins(
 		CorePlugins(),
-		// 未来可以根据需要添加更多默认插件
 	)
 }
 
 // MinimalPlugins 返回最小插件集合
-// 只包含运行应用的绝对必要插件
+// 仅包含运行应用的绝对必要插件
+// 注意：事件系统和日志系统无论如何都是内置的，不需插件
 func MinimalPlugins() Plugins {
 	return NewPlugins(
-		// 目前为空，因为核心功能都内置了
-		// 未来可能包含最基础的插件
+		// 最小集合为空，所有框架基础设施都是内置的
 	)
 }

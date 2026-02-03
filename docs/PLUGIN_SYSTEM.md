@@ -2,9 +2,28 @@
 
 ## 概述
 
-插件系统提供了一种模块化的方式来扩展ECS应用功能，允许开发者以组合的方式添加系统、资源、事件监听器等组件。
+插件系统提供了一种模块化的方式来扩展ECS应用的**可选**功能，允许开发者以组合的方式添加系统、资源等独立的组件。
+
+**关键原则**：事件系统、日志系统等框架的**核心基础设施**始终保持内置，不需要插件化。
 
 ## 核心设计理念
+
+### 0. 什么应该插件化，什么不应该
+
+✅ **应该插件化**：
+- 可选的、独立的功能模块（如计时系统）
+- 特定领域的扩展（如图形渲染、物理引擎）
+- 用户自定义的业务逻辑
+
+❌ **不应该插件化**：
+- **事件系统** - 所有系统都依赖的核心通信机制，频繁调用
+- **日志系统** - 框架级诊断工具，内置全局访问
+- **资源管理** - ECS 基础结构，各系统都需要
+
+**理由**：
+1. 为框架基础设施插件化会增加复杂度（需要频繁从app中读取）
+2. 这些功能是全局的，不应该有运行时开关
+3. 会导致不必要的设计权衡和性能开销
 
 ### 1. 简洁的接口设计
 
@@ -425,20 +444,48 @@ app := ecs.NewApplicationBuilder().
     Build()
 ```
 
-## 内置插件（计划中）
+## 内置插件（Built-in Plugins）
 
-### CorePlugins
-- `TimePlugin`: 时间系统插件
-- `LogPlugin`: 日志系统插件
-- `EventPlugin`: 事件系统插件
+### TimePlugin
 
-### GraphicsPlugins（图形系统）
-- `WindowPlugin`: 窗口管理
-- `RenderPlugin`: 渲染系统
-- `InputPlugin`: 输入处理
+一个简单插件示例，展示无需配置的插件如何工作。
 
-### DefaultPlugins
-包含运行基本应用所需的所有核心插件。
+```go
+type TimePlugin struct{}
+
+func (tp TimePlugin) Build(app PluginContext) {
+    // 注册时间系统
+}
+
+// 使用
+app.AddPlugin(TimePlugin{})
+```
+
+**特点**：
+- 直接实现 Plugin 接口
+- 无需配置，可选功能
+- 包含在 DefaultPlugins() 中
+
+### 示例插件（仅供参考）
+
+LogPlugin 和 SchedulePlugin 是为了演示 Builder 模式而创建的示例，**不建议用户使用**：
+
+❌ **不应该创建的插件**：
+- `LogPlugin` - 日志系统是内置的，使用 `app.EnableDebugLog()` 而不是插件
+- `SchedulePlugin` - 调度系统是内置的，使用 `UpdateLoopConfig` 配置
+
+这些示例存在的唯一目的是展示如何实现 Builder 模式，**真实项目应该直接使用框架的内置功能，而不是通过插件**。
+
+## 内置系统（Always Built-in）
+
+这些是始终可用的内置系统，不可插件化：
+
+| 系统 | 说明 | 访问方式 |
+|------|------|---------|
+| **事件系统** | 核心通信机制，所有系统都依赖 | `app.Observe()`, `app.EmitNamedEvent()` |
+| **日志系统** | 框架诊断和调试工具 | `app.EnableDebugLog()`, `pkg/log` |
+| **资源管理** | ECS 基础结构 | `GetResource[T]()`, `SetResource()` |
+| **命令系统** | 系统间通信 | 通过 system.Context.Commands |
 
 ## 高级特性
 
