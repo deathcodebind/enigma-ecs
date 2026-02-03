@@ -1,8 +1,9 @@
 # Enigma ECS
 
-一个高性能、类型安全的 Go ECS (Entity Component System) 框架，内置调试日志系统。
+一个高性能、类型安全的 Go ECS (Entity Component System) 框架。
 
-> **当前版本：v0.1.0**
+> **当前版本：v0.2.0-dev** (开发中)  
+> 稳定版本：[v0.1.0](https://github.com/yourusername/enigma-ecs/tree/v0.1.0)
 
 ## 特性
 
@@ -165,11 +166,13 @@ go test -cover ./pkg/...
 
 ## 路线图
 
-### v0.2.0 - 图形渲染系统（计划中）
+### v0.2.0 - 图形渲染系统（开发中）
 - [ ] WebGPU/WGPU CGO 绑定
 - [ ] 窗口管理系统
 - [ ] 渲染管理器
 - [ ] 基础图形 API
+- [ ] 图形资源管理
+- [ ] 着色器系统
 
 ### 未来版本
 - [ ] 输入系统
