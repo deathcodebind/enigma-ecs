@@ -1,6 +1,7 @@
 package ecs
 
 import (
+	"enigma-ecs/pkg/ecs/command"
 	"enigma-ecs/pkg/ecs/component"
 	"enigma-ecs/pkg/ecs/dispatcher"
 	"enigma-ecs/pkg/ecs/event"
@@ -10,6 +11,7 @@ import (
 	"enigma-ecs/pkg/ecs/system"
 	"enigma-ecs/pkg/ecs/world"
 	"enigma-ecs/pkg/log"
+	"reflect"
 	"strconv"
 	"sync"
 )
@@ -20,11 +22,13 @@ type Application struct {
 	dispatcher   *dispatcher.Dispatcher
 	systemMgr    *dispatcher.SystemManager
 	sysSeq       int
-	eventBus     *event.EventBus
 	observer     *event.Observer
 	exitChan     chan struct{}
 	exitOnce     sync.Once
 	debugEnabled bool // 是否启用调试日志
+	eventWriter  *event.EventWriter
+	eventReader  *event.EventReader
+	time         *Time // 全局时间资源（内部维护）
 }
 
 // NewApplication 创建一个新的应用实例。
@@ -32,17 +36,25 @@ func NewApplication() *Application {
 	w := world.NewWorld()
 	d := dispatcher.NewDispatcher(w)
 	sm := dispatcher.NewSystemManager(w)
-	eb := event.NewEventBus()
 	obs := event.NewObserver()
+	writer, reader := event.NewEventStream(128)
+	d.SetEventWriter(writer)
+	
+	// 创建并注册内置 Time 资源
+	timeRes := NewTime()
+	world.RegisterResource[Time](w)
+	world.SetResource(w, *timeRes)
 
 	return &Application{
 		world:        w,
 		dispatcher:   d,
 		systemMgr:    sm,
-		eventBus:     eb,
 		observer:     obs,
 		exitChan:     make(chan struct{}),
 		debugEnabled: false, // 默认不启用调试日志
+		eventWriter:  writer,
+		eventReader:  reader,
+		time:         timeRes,
 	}
 }
 
@@ -150,19 +162,14 @@ func (app *Application) GetResourceStore() *resource.Store {
 	return app.world.ResourceStore()
 }
 
-// GetEventBus 返回事件总线。
-func (app *Application) GetEventBus() *event.EventBus {
-	return app.eventBus
+// GetEventWriter returns the event writer for systems or external producers.
+func (app *Application) GetEventWriter() *event.EventWriter {
+	return app.eventWriter
 }
 
-// CreateSubscriberContext 为系统创建事件订阅上下文。
-func (app *Application) CreateSubscriberContext() *event.SubscriberContext {
-	return event.NewSubscriberContext(app.eventBus)
-}
-
-// PublishEvent 发送事件到指定类型的所有订阅者。
-func (app *Application) PublishEvent(eventType string, event any) {
-	app.eventBus.Publish(eventType, event)
+// GetEventReader returns the event reader for consumers to poll.
+func (app *Application) GetEventReader() *event.EventReader {
+	return app.eventReader
 }
 
 // GetObserver 返回Observer管理器。
@@ -183,6 +190,176 @@ func StoreEvent[T any](app *Application, evt T) {
 // ProcessStoredEvents 处理所有存储的事件。
 func (app *Application) ProcessStoredEvents() {
 	app.observer.ProcessStored()
+	// 同时处理命名事件
+	app.observer.ProcessNamedEvents()
+}
+
+// Observe 注册一个系统监听指定事件类型
+// trigger 是一个闭包，接收事件并执行系统
+// 使用方式: app.Observe("AttackEvent", func(evt any) { /* 执行系统 */ })
+func (app *Application) Observe(eventName string, trigger func(event any)) {
+	if app == nil || eventName == "" || trigger == nil {
+		return
+	}
+
+	app.observer.Observe(eventName, trigger)
+}
+
+// EmitNamedEvent 触发指定名称的事件，立即执行所有监听器
+func (app *Application) EmitNamedEvent(eventName string, evt any) {
+	if app == nil || eventName == "" {
+		return
+	}
+
+	app.observer.EmitEvent(eventName, evt)
+}
+
+// StoreNamedEvent 存储一个指定名称的事件以延迟处理
+func (app *Application) StoreNamedEvent(eventName string, evt any) {
+	if app == nil || eventName == "" {
+		return
+	}
+
+	app.observer.StoreNamedEvent(eventName, evt)
+}
+
+// ObserveEvent 注册一个系统监听指定事件类型（泛型版本，已弃用，使用 Observe 代替）
+// 旧版本，保留用于向后兼容
+func (app *Application) ObserveEvent(eventPrototype any, sys system.System) {
+	if app == nil || sys == nil || eventPrototype == nil {
+		return
+	}
+
+	eventType := reflect.TypeOf(eventPrototype)
+
+	if eventType == nil {
+		return
+	}
+
+	register := func(t reflect.Type) {
+		if t == nil {
+			return
+		}
+		event.AddListenerByType(app.observer, t, func(evt any) {
+			app.runObservedSystem(sys, evt)
+		}, nil)
+	}
+
+	register(eventType)
+	if eventType.Kind() == reflect.Ptr {
+		register(eventType.Elem())
+	} else {
+		register(reflect.PtrTo(eventType))
+	}
+}
+
+func (app *Application) runObservedSystem(sys system.System, evt any) {
+	if app == nil || sys == nil {
+		return
+	}
+
+	commands := command.NewCommands(app.world.CurrentTick())
+	queryCtx := system.NewQueryContext(app.world.ComponentStore())
+	ctx := &system.Context{Commands: commands, Query: queryCtx, Events: app.eventWriter, Event: evt}
+
+	sys.Run(ctx)
+	app.executeCommands(commands)
+}
+
+func (app *Application) executeCommands(commands *command.Commands) {
+	if app == nil || commands == nil {
+		return
+	}
+
+	executor := &observerCommandExecutor{
+		world: app.world,
+		tick:  app.world.CurrentTick(),
+	}
+
+	for _, cmd := range commands.GetCommands() {
+		cmd.Execute(executor)
+	}
+}
+
+type observerCommandExecutor struct {
+	world *world.World
+	tick  world.Tick
+}
+
+func (ce *observerCommandExecutor) SpawnEntity(entityID world.EntityID, componentIDs []component.ID, components map[component.ID]interface{}) world.EntityID {
+	arcStorage := ce.world.GetArchetypeStorage()
+	arcStorage.AddEntity(entityID, ce.tick, componentIDs, components)
+	return entityID
+}
+
+func (ce *observerCommandExecutor) DespawnEntity(entityID world.EntityID) {
+	ce.world.DespawnEntity(entityID)
+}
+
+func (ce *observerCommandExecutor) AddComponent(entityID world.EntityID, componentID component.ID, comp interface{}) bool {
+	arcStorage := ce.world.GetArchetypeStorage()
+	storage := arcStorage.GetStorage(entityID)
+	if storage == nil {
+		return false
+	}
+
+	arch := storage.GetArchetype()
+	if arch.Contains(componentID) {
+		return storage.SetComponent(entityID, componentID, comp)
+	}
+
+	components := make(map[component.ID]interface{}, len(arch.ComponentIDs)+1)
+	componentIDsOut := make([]component.ID, 0, len(arch.ComponentIDs)+1)
+
+	for _, id := range arch.ComponentIDs {
+		componentIDsOut = append(componentIDsOut, id)
+		components[id] = storage.GetComponent(entityID, id)
+	}
+
+	componentIDsOut = append(componentIDsOut, componentID)
+	components[componentID] = comp
+
+	arcStorage.RemoveEntity(entityID, ce.tick)
+	arcStorage.AddEntity(entityID, ce.tick, componentIDsOut, components)
+	return true
+}
+
+func (ce *observerCommandExecutor) RemoveComponent(entityID world.EntityID, componentID component.ID) bool {
+	arcStorage := ce.world.GetArchetypeStorage()
+	storage := arcStorage.GetStorage(entityID)
+	if storage == nil {
+		return false
+	}
+
+	arch := storage.GetArchetype()
+	if !arch.Contains(componentID) {
+		return false
+	}
+
+	components := make(map[component.ID]interface{}, len(arch.ComponentIDs)-1)
+	componentIDsOut := make([]component.ID, 0, len(arch.ComponentIDs)-1)
+
+	for _, id := range arch.ComponentIDs {
+		if id == componentID {
+			continue
+		}
+		componentIDsOut = append(componentIDsOut, id)
+		components[id] = storage.GetComponent(entityID, id)
+	}
+
+	arcStorage.RemoveEntity(entityID, ce.tick)
+	arcStorage.AddEntity(entityID, ce.tick, componentIDsOut, components)
+	return true
+}
+
+func (ce *observerCommandExecutor) SetComponent(entityID world.EntityID, componentID component.ID, comp interface{}) bool {
+	arcStorage := ce.world.GetArchetypeStorage()
+	storage := arcStorage.GetStorage(entityID)
+	if storage == nil {
+		return false
+	}
+
+	return storage.SetComponent(entityID, componentID, comp)
 }
 
 // Exit 触发应用退出
@@ -195,6 +372,11 @@ func (app *Application) Exit() {
 // GetAppExitChannel 返回应用退出通道（用于 select 阻塞式等待）
 func (app *Application) GetAppExitChannel() <-chan struct{} {
 	return app.exitChan
+}
+
+// GetTime 返回全局时间资源
+func (app *Application) GetTime() *Time {
+	return app.time
 }
 
 // EnableDebugLog 启用调试日志

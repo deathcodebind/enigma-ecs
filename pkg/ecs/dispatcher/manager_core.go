@@ -3,6 +3,7 @@ package dispatcher
 import (
 	"enigma-ecs/pkg/ecs/command"
 	"enigma-ecs/pkg/ecs/component"
+	"enigma-ecs/pkg/ecs/event"
 	"enigma-ecs/pkg/ecs/store"
 	"enigma-ecs/pkg/ecs/system"
 	"enigma-ecs/pkg/ecs/world"
@@ -57,7 +58,7 @@ func (sm *SystemManager) ExecuteSystemsAndCommit(tick world.Tick) world.Tick {
 	// Create a command buffer for all systems
 	commands := command.NewCommands(tick)
 	queryCtx := system.NewQueryContext(sm.world.ComponentStore())
-	ctx := &system.Context{Commands: commands, Query: queryCtx}
+	ctx := &system.Context{Commands: commands, Query: queryCtx, Event: nil}
 
 	// Execute all systems
 	for _, sys := range sm.systems {
@@ -197,6 +198,7 @@ func (ss *SystemStage) GetName() string {
 // Dispatcher orchestrates the execution of stages and systems.
 type Dispatcher struct {
 	world      *world.World
+	eventWriter *event.EventWriter
 	stages     []*SystemStage
 	stageIndex map[string]*SystemStage
 	systems    map[string]*systemEntry
@@ -212,6 +214,11 @@ func NewDispatcher(w *world.World) *Dispatcher {
 		stageIndex: make(map[string]*SystemStage),
 		systems:    make(map[string]*systemEntry),
 	}
+}
+
+// SetEventWriter sets the event writer used by systems.
+func (d *Dispatcher) SetEventWriter(w *event.EventWriter) {
+	d.eventWriter = w
 }
 
 // NewDispatcherFromStore creates a new dispatcher from a store (deprecated, use NewDispatcher with World).
@@ -327,7 +334,7 @@ func (d *Dispatcher) executeEntries(entries []*systemEntry) {
 			}
 			buf := command.NewCommands(d.world.CurrentTick())
 			buffers[i] = buf
-			ctx := &system.Context{Commands: buf, Query: queryCtx}
+			ctx := &system.Context{Commands: buf, Query: queryCtx, Events: d.eventWriter, Event: nil}
 			wg.Add(1)
 			go func(s system.System, c *system.Context) {
 				defer wg.Done()

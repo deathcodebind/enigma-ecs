@@ -6,7 +6,14 @@ type AppExit struct {
 	Reason   string
 }
 
-// Emit 通过退出通道触发应用退出
+// Emit 将退出事件写入事件流（非阻塞）
 func (ae *AppExit) Emit(app *Application) {
-	app.Exit()
+	if app == nil {
+		return
+	}
+	writer := app.GetEventWriter()
+	if writer == nil {
+		return
+	}
+	writer.Write(ae)
 }

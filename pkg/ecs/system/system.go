@@ -2,6 +2,7 @@ package system
 
 import (
 	"enigma-ecs/pkg/ecs/command"
+	"enigma-ecs/pkg/ecs/event"
 	"enigma-ecs/pkg/ecs/store"
 	"enigma-ecs/pkg/ecs/types"
 	"enigma-ecs/pkg/ecs/world"
@@ -19,6 +20,8 @@ type System interface {
 type Context struct {
 	Commands *command.Commands
 	Query    *QueryContext
+	Events   *event.EventWriter
+	Event    any
 }
 
 // QueryContext provides query and modifier helpers for reading and writing components.

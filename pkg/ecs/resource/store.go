@@ -2,6 +2,7 @@ package resource
 
 import (
 	"enigma-ecs/pkg/ecs/types"
+	"reflect"
 	"sync/atomic"
 )
 
@@ -111,4 +112,21 @@ func (s *Store) removeByID(id ID, tick types.Tick) bool {
 			return true
 		}
 	}
+}
+
+// SetByReflection sets a resource using reflection to determine the type
+func (s *Store) SetByReflection(value interface{}, tick types.Tick) bool {
+	t := reflect.TypeOf(value)
+	
+	// Use the registry to get or register the type
+	s.registry.mu.Lock()
+	key := t.String()
+	id, exists := s.registry.typeToID[key]
+	if !exists {
+		id = s.registry.typeRegistry.Register(t)
+		s.registry.typeToID[key] = id
+	}
+	s.registry.mu.Unlock()
+	
+	return s.setByID(id, value, tick)
 }

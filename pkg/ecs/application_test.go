@@ -17,6 +17,15 @@ type Velocity struct {
 	DX, DY float64
 }
 
+// 事件流测试系统
+type emitEventSystem struct{}
+
+func (s emitEventSystem) Run(ctx *system.Context) {
+	if ctx != nil && ctx.Events != nil {
+		ctx.Events.Write("hello")
+	}
+}
+
 // 测试资源
 type GameConfig struct {
 	Title string
@@ -237,137 +246,49 @@ func TestParallelBatchesAndGlobal(t *testing.T) {
 		t.Fatal("timeout waiting for Update to finish")
 	}
 }
-func TestApplicationEventBusBasic(t *testing.T) {
+func TestApplicationEventStreamBasic(t *testing.T) {
 	app := NewApplication()
 
-	// 从app获取event bus
-	bus := app.GetEventBus()
-	if bus == nil {
-		t.Fatal("expected event bus to be non-nil")
+	writer := app.GetEventWriter()
+	reader := app.GetEventReader()
+	if writer == nil || reader == nil {
+		t.Fatal("expected event writer/reader to be non-nil")
 	}
 
-	// 订阅事件
-	ch := bus.Subscribe("player_spawn")
+	if ok := writer.Write(42); !ok {
+		t.Fatal("expected event write to succeed")
+	}
 
-	// 发送事件
-	app.PublishEvent("player_spawn", 42)
+	evt, ok := reader.Read()
+	if !ok {
+		t.Fatal("expected to read event")
+	}
+	if evt != 42 {
+		t.Fatalf("expected 42, got %v", evt)
+	}
 
-	// 接收事件
-	select {
-	case event := <-ch:
-		if event != 42 {
-			t.Errorf("expected 42, got %v", event)
-		}
-	case <-time.After(100 * time.Millisecond):
-		t.Error("failed to receive event")
+	// no event available
+	if _, ok := reader.Read(); ok {
+		t.Fatal("expected no event available")
 	}
 }
 
-func TestApplicationSubscriberContext(t *testing.T) {
+func TestApplicationSystemEventStream(t *testing.T) {
 	app := NewApplication()
 
-	// 创建订阅者上下文
-	ctx := app.CreateSubscriberContext()
-	if ctx == nil {
-		t.Fatal("expected subscriber context to be non-nil")
-	}
-
-	// 订阅事件
-	chA := ctx.On("eventA")
-	chB := ctx.On("eventB")
-
-	// 通过context发送事件
-	ctx.Emit("eventA", "hello")
-	ctx.Emit("eventB", "world")
-
-	// 验证接收
-	select {
-	case event := <-chA:
-		if event != "hello" {
-			t.Errorf("expected 'hello', got %v", event)
-		}
-	case <-time.After(100 * time.Millisecond):
-		t.Error("failed to receive eventA")
-	}
-
-	select {
-	case event := <-chB:
-		if event != "world" {
-			t.Errorf("expected 'world', got %v", event)
-		}
-	case <-time.After(100 * time.Millisecond):
-		t.Error("failed to receive eventB")
-	}
-}
-
-func TestApplicationSystemWithEvents(t *testing.T) {
-	app := NewApplication()
-
-	// 定义一个系统，处理事件
-	type EventData struct {
-		Value int
-	}
-
-	var received []int
-	var receivedMu sync.Mutex
-
-	// 先创建订阅上下文（在系统外创建，以便在系统中使用）
-	ctx := app.CreateSubscriberContext()
-	ch := ctx.On("test_event")
-
-	sysWithEvents := system.SystemFunc(func(_ *command.Commands) {
-		// 尝试接收事件（非阻塞）
-		select {
-		case evt := <-ch:
-			if data, ok := evt.(EventData); ok {
-				receivedMu.Lock()
-				received = append(received, data.Value)
-				receivedMu.Unlock()
-			}
-		default:
-			// 没有事件
-		}
-	})
-
-	app.RegisterSys(sysWithEvents)
-
-	// 发送事件
-	app.PublishEvent("test_event", EventData{Value: 100})
-
-	// 让系统运行一次
+	app.RegisterSys(emitEventSystem{})
 	app.Update()
-	time.Sleep(50 * time.Millisecond)
 
-	// 验证系统是否收到事件
-	receivedMu.Lock()
-	defer receivedMu.Unlock()
-	if len(received) == 0 {
-		t.Logf("system didn't receive events in this cycle (timing issue)")
+	reader := app.GetEventReader()
+	if reader == nil {
+		t.Fatal("expected event reader to be non-nil")
 	}
-}
 
-func TestApplicationMultipleSubscribers(t *testing.T) {
-	app := NewApplication()
-
-	bus := app.GetEventBus()
-
-	// 创建多个订阅者
-	ch1 := bus.Subscribe("event")
-	ch2 := bus.Subscribe("event")
-	ch3 := bus.Subscribe("event")
-
-	// 发送事件
-	app.PublishEvent("event", "broadcast")
-
-	// 所有订阅者都应该收到
-	for i, ch := range []<-chan any{ch1, ch2, ch3} {
-		select {
-		case event := <-ch:
-			if event != "broadcast" {
-				t.Errorf("subscriber %d: expected 'broadcast', got %v", i+1, event)
-			}
-		case <-time.After(100 * time.Millisecond):
-			t.Errorf("subscriber %d: failed to receive event", i+1)
-		}
+	evt, ok := reader.Read()
+	if !ok {
+		t.Fatal("expected to read event from system")
+	}
+	if evt != "hello" {
+		t.Fatalf("expected 'hello', got %v", evt)
 	}
 }

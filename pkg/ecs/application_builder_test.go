@@ -27,7 +27,7 @@ func (s *updateTestSystem) Run(_ *system.Context) {
 	atomic.AddInt32(&s.count, 1)
 	// 在第2次update时退出
 	if atomic.LoadInt32(&s.count) >= 2 {
-		s.app.Exit()
+		(&AppExit{ExitCode: 0, Reason: "test exit"}).Emit(s.app)
 	}
 }
 
@@ -109,22 +109,21 @@ func TestAppExit(t *testing.T) {
 		Reason:   "normal exit",
 	}
 
-	exitChan := app.GetAppExitChannel()
-	if exitChan == nil {
-		t.Error("退出通道为nil")
-	}
-
 	exitEvt.Emit(app)
-
-	select {
-	case <-exitChan:
-		// ok
-	default:
-		t.Error("退出通道未关闭")
+	reader := app.GetEventReader()
+	if reader == nil {
+		t.Fatal("事件读取器为nil")
 	}
 
-	// 再次调用 Exit 应该不会 panic（使用 once.Do 保证只执行一次）
-	app.Exit()
+	evt, ok := reader.Read()
+	if !ok {
+		t.Fatal("事件流未收到 AppExit")
+	}
+	if _, ok := evt.(*AppExit); !ok {
+		if _, ok2 := evt.(AppExit); !ok2 {
+			t.Fatalf("事件类型错误: %T", evt)
+		}
+	}
 }
 
 func TestMultipleStartupAndUpdateSystems(t *testing.T) {

@@ -12,7 +12,10 @@ type ApplicationBuilder struct {
 	app              *Application
 	systems          map[string][]system.System // stage name -> systems
 	updateLoopConfig *UpdateLoopConfig
-	mu               sync.Mutex
+	
+	// 细粒度锁：分离不同资源的锁
+	systemsMu sync.Mutex // 保护 systems map
+	configMu  sync.RWMutex // 保护 updateLoopConfig（读多写少）
 }
 
 // UpdateLoopConfig 配置 update 循环
@@ -42,32 +45,32 @@ func NewApplicationBuilder() *ApplicationBuilder {
 
 // AddSystem 添加一个系统到指定的 stage
 func (ab *ApplicationBuilder) AddSystem(stageName string, sys system.System) *ApplicationBuilder {
-	ab.mu.Lock()
-	defer ab.mu.Unlock()
+	ab.systemsMu.Lock()
+	defer ab.systemsMu.Unlock()
 	ab.systems[stageName] = append(ab.systems[stageName], sys)
 	return ab
 }
 
 // AddSystems 添加多个系统到指定的 stage
 func (ab *ApplicationBuilder) AddSystems(stageName string, syss ...system.System) *ApplicationBuilder {
-	ab.mu.Lock()
-	defer ab.mu.Unlock()
+	ab.systemsMu.Lock()
+	defer ab.systemsMu.Unlock()
 	ab.systems[stageName] = append(ab.systems[stageName], syss...)
 	return ab
 }
 
 // SetUpdateLoopConfig 设置 update 循环配置
 func (ab *ApplicationBuilder) SetUpdateLoopConfig(config *UpdateLoopConfig) *ApplicationBuilder {
-	ab.mu.Lock()
-	defer ab.mu.Unlock()
+	ab.configMu.Lock()
+	defer ab.configMu.Unlock()
 	ab.updateLoopConfig = config
 	return ab
 }
 
 // SetTargetFPS 设置目标帧率
 func (ab *ApplicationBuilder) SetTargetFPS(fps int) *ApplicationBuilder {
-	ab.mu.Lock()
-	defer ab.mu.Unlock()
+	ab.configMu.Lock()
+	defer ab.configMu.Unlock()
 	ab.updateLoopConfig.TargetFPS = fps
 	return ab
 }
@@ -92,8 +95,11 @@ func (ab *ApplicationBuilder) GetApplication() *Application {
 
 // Build 构建应用，配置所有注册的 stage
 func (ab *ApplicationBuilder) Build() *Application {
-	ab.mu.Lock()
-	defer ab.mu.Unlock()
+	// 构建时需要同时访问 systems 和 config，所以都要加锁
+	ab.systemsMu.Lock()
+	defer ab.systemsMu.Unlock()
+	ab.configMu.RLock()
+	defer ab.configMu.RUnlock()
 
 	log.Debug("ecs.builder", "Building application")
 
@@ -124,6 +130,7 @@ func (ab *ApplicationBuilder) Run() error {
 
 	// 获取 AppExit 事件的通道
 	exitChan := app.GetAppExitChannel()
+	reader := app.GetEventReader()
 
 	// 运行 update 循环
 	frameTime := time.Duration(0)
@@ -144,6 +151,26 @@ func (ab *ApplicationBuilder) Run() error {
 			return nil
 
 		case <-ticker.C:
+			// 更新时间资源（内部维护和resource store）
+			app.GetTime().Update()
+			SetResource(app, *app.GetTime())
+			
+			// 优先检查内置事件（AppExit），确保最高优先级
+			if reader != nil {
+				for {
+					evt, ok := reader.Read()
+					if !ok {
+						break
+					}
+					switch evt.(type) {
+					case *AppExit, AppExit:
+						log.Info("ecs.app", "Received AppExit event, shutting down")
+						app.Exit()
+						return nil
+					}
+				}
+			}
+
 			// 执行 update stage
 			updateStage := app.dispatcher.GetStage(UpdateStageName)
 			if updateStage != nil {

@@ -8,8 +8,12 @@ import (
 
 // ComponentRegistry manages the registration of component types using generics.
 // It provides type-safe component registration without exposing reflect.Type directly.
+// Optimized with fine-grained locking for better concurrent performance.
 type ComponentRegistry struct {
-	mu               sync.Mutex
+	// 细粒度锁：分离不同数据的访问
+	typeMapMu sync.RWMutex // 保护 typeToComponents (读多写少)
+	tagMu     sync.RWMutex // 保护 tagTypes 和 tagIDs (读多写少)
+	
 	typeRegistry     *component.TypeRegistry
 	typeToComponents map[string]component.ID
 	tagTypes         map[string]bool
@@ -51,54 +55,93 @@ func IsTagID(id component.ID) bool {
 
 // Internal registry operations
 func (cr *ComponentRegistry) register(ptr interface{}) component.ID {
-	cr.mu.Lock()
-	defer cr.mu.Unlock()
-
 	t := reflect.TypeOf(ptr).Elem()
 	key := t.String()
 
+	// 先尝试读锁快速路径
+	cr.typeMapMu.RLock()
 	if id, exists := cr.typeToComponents[key]; exists {
-		if cr.tagTypes[key] {
+		cr.typeMapMu.RUnlock()
+		// 检查是否是 tag
+		cr.tagMu.RLock()
+		isTag := cr.tagTypes[key]
+		cr.tagMu.RUnlock()
+		if isTag {
+			cr.tagMu.Lock()
 			cr.tagIDs[id] = struct{}{}
+			cr.tagMu.Unlock()
 		}
+		return id
+	}
+	cr.typeMapMu.RUnlock()
+
+	// 慢速路径：需要注册
+	cr.typeMapMu.Lock()
+	defer cr.typeMapMu.Unlock()
+	
+	// 双重检查
+	if id, exists := cr.typeToComponents[key]; exists {
 		return id
 	}
 
 	id := cr.typeRegistry.Register(t)
 	cr.typeToComponents[key] = id
-	if cr.tagTypes[key] {
+	
+	cr.tagMu.RLock()
+	isTag := cr.tagTypes[key]
+	cr.tagMu.RUnlock()
+	
+	if isTag {
+		cr.tagMu.Lock()
 		cr.tagIDs[id] = struct{}{}
+		cr.tagMu.Unlock()
 	}
 	return id
 }
 
 func (cr *ComponentRegistry) registerTag(ptr interface{}) component.ID {
-	cr.mu.Lock()
-	defer cr.mu.Unlock()
-
 	t := reflect.TypeOf(ptr).Elem()
 	key := t.String()
 
+	// 标记为 tag
+	cr.tagMu.Lock()
 	cr.tagTypes[key] = true
-	if id, exists := cr.typeToComponents[key]; exists {
+	cr.tagMu.Unlock()
+	
+	// 检查是否已注册
+	cr.typeMapMu.RLock()
+	id, exists := cr.typeToComponents[key]
+	cr.typeMapMu.RUnlock()
+	
+	if exists {
+		cr.tagMu.Lock()
 		cr.tagIDs[id] = struct{}{}
+		cr.tagMu.Unlock()
 		cr.typeRegistry.RegisterTag(t)
 		return id
 	}
 
-	id := cr.typeRegistry.RegisterTag(t)
+	// 注册新类型
+	id = cr.typeRegistry.RegisterTag(t)
+	
+	cr.typeMapMu.Lock()
 	cr.typeToComponents[key] = id
+	cr.typeMapMu.Unlock()
+	
+	cr.tagMu.Lock()
 	cr.tagIDs[id] = struct{}{}
+	cr.tagMu.Unlock()
+	
 	return id
 }
 
 func (cr *ComponentRegistry) getID(ptr interface{}) component.ID {
-	cr.mu.Lock()
-	defer cr.mu.Unlock()
-
 	t := reflect.TypeOf(ptr).Elem()
 	key := t.String()
 
+	cr.typeMapMu.RLock()
+	defer cr.typeMapMu.RUnlock()
+	
 	if id, exists := cr.typeToComponents[key]; exists {
 		return id
 	}
@@ -107,8 +150,8 @@ func (cr *ComponentRegistry) getID(ptr interface{}) component.ID {
 }
 
 func (cr *ComponentRegistry) isTagByID(id component.ID) bool {
-	cr.mu.Lock()
-	defer cr.mu.Unlock()
+	cr.tagMu.RLock()
+	defer cr.tagMu.RUnlock()
 	_, ok := cr.tagIDs[id]
 	return ok
 }

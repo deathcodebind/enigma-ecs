@@ -9,16 +9,31 @@ import (
 
 // SparseSet provides O(1) insert/remove/contains for EntityID.
 // It uses a sparse array to index into a dense array with Tick-based versioning.
+// Optimized with pre-allocation to reduce GC pressure.
 type SparseSet struct {
 	sparse      []uint32 // stores dense index + 1, 0 means empty
 	generations []uint32
 	dense       []EntityID
 	changeTick  atomic.Uint64 // tracks the tick of the last change
+	capacity    int            // initial capacity hint
 }
 
-// NewSparseSet creates an empty sparse set.
+// NewSparseSet creates an empty sparse set with default capacity.
 func NewSparseSet() *SparseSet {
-	return &SparseSet{}
+	return NewSparseSetWithCapacity(64) // 默认容量64
+}
+
+// NewSparseSetWithCapacity creates a sparse set with pre-allocated capacity.
+func NewSparseSetWithCapacity(capacity int) *SparseSet {
+	if capacity < 16 {
+		capacity = 16
+	}
+	return &SparseSet{
+		sparse:      make([]uint32, 0, capacity),
+		generations: make([]uint32, 0, capacity),
+		dense:       make([]EntityID, 0, capacity),
+		capacity:    capacity,
+	}
 }
 
 // Len returns the number of entities in the set (lock-free read).
