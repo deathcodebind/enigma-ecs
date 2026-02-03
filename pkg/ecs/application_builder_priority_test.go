@@ -10,7 +10,7 @@ import (
 // TestAppExitPriority 测试 AppExit 事件的优先级
 // 验证 AppExit 事件在帧开始时优先处理，而不是在帧末尾
 func TestAppExitPriority(t *testing.T) {
-	builder := NewApplicationBuilder().
+	builder := testBuilder().
 		SetTargetFPS(10)
 	
 	app := builder.GetApplication()

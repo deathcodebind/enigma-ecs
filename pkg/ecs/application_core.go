@@ -40,10 +40,8 @@ func NewApplication() *Application {
 	writer, reader := event.NewEventStream(128)
 	d.SetEventWriter(writer)
 	
-	// 创建并注册内置 Time 资源
-	timeRes := NewTime()
-	world.RegisterResource[Time](w)
-	world.SetResource(w, *timeRes)
+	// Time 资源现在通过 TimePlugin 注册
+	// 如果用户使用 DefaultPlugins() 或手动添加 TimePlugin，Time 资源会自动注册
 
 	return &Application{
 		world:        w,
@@ -54,7 +52,7 @@ func NewApplication() *Application {
 		debugEnabled: false, // 默认不启用调试日志
 		eventWriter:  writer,
 		eventReader:  reader,
-		time:         timeRes,
+		time:         nil, // Time 现在通过插件初始化
 	}
 }
 
@@ -375,8 +373,23 @@ func (app *Application) GetAppExitChannel() <-chan struct{} {
 }
 
 // GetTime 返回全局时间资源
+// 如果使用了 TimePlugin（包含在 DefaultPlugins 中），则从资源系统获取
+// 如果没有使用 TimePlugin，返回 nil
 func (app *Application) GetTime() *Time {
-	return app.time
+	// 优先从内部缓存获取（向后兼容）
+	if app.time != nil {
+		return app.time
+	}
+	
+	// 从资源系统获取（插件模式）
+	time, exists := GetResource[Time](app)
+	if exists {
+		// 缓存到内部字段以提高性能
+		app.time = &time
+		return app.time
+	}
+	
+	return nil
 }
 
 // EnableDebugLog 启用调试日志

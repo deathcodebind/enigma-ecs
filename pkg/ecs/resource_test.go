@@ -110,9 +110,17 @@ func TestResourceCRUD(t *testing.T) {
 }
 
 func TestTimeResource(t *testing.T) {
-	app := NewApplication()
+	// Create application with default plugins (includes TimePlugin)
+	builder := NewApplicationBuilder().AddPlugins(DefaultPlugins()...)
+	app := builder.Build()
 	
-	// Time should be automatically registered
+	// Run startup stage to initialize TimePlugin resources
+	startupStage := app.GetDispatcher().GetStage("startup")
+	if startupStage != nil {
+		app.GetDispatcher().UpdateWithStageName("startup")
+	}
+	
+	// Time should be registered by TimePlugin during Build()
 	if !HasResource[Time](app) {
 		t.Fatal("Time resource should be registered by default")
 	}

@@ -1,6 +1,7 @@
 package ecs
 
 import (
+	"enigma-ecs/pkg/ecs/plugin"
 	"enigma-ecs/pkg/ecs/system"
 	"enigma-ecs/pkg/log"
 	"sync"
@@ -12,6 +13,7 @@ type ApplicationBuilder struct {
 	app              *Application
 	systems          map[string][]system.System // stage name -> systems
 	updateLoopConfig *UpdateLoopConfig
+	plugins          plugin.Plugins // 插件列表
 	
 	// 细粒度锁：分离不同资源的锁
 	systemsMu sync.Mutex // 保护 systems map
@@ -88,13 +90,35 @@ func (ab *ApplicationBuilder) DisableDebugLog() *ApplicationBuilder {
 	return ab
 }
 
+// AddPlugin 添加插件到应用
+func (ab *ApplicationBuilder) AddPlugin(p plugin.Plugin) *ApplicationBuilder {
+	ab.plugins.Add(p)
+	return ab
+}
+
+// AddPlugins 添加多个插件到应用
+func (ab *ApplicationBuilder) AddPlugins(plugins ...plugin.Plugin) *ApplicationBuilder {
+	ab.plugins.AddAll(plugins...)
+	return ab
+}
+
 // GetApplication 获取底层的 Application 实例
 func (ab *ApplicationBuilder) GetApplication() *Application {
 	return ab.app
 }
 
+// GetBuilder 实现 PluginContext 接口
+func (ab *ApplicationBuilder) GetBuilder() interface{} {
+	return ab
+}
+
 // Build 构建应用，配置所有注册的 stage
 func (ab *ApplicationBuilder) Build() *Application {
+	// 1. 先构建所有插件
+	log.Debug("ecs.builder", "Building plugins", "count", len(ab.plugins))
+	ab.plugins.Build(ab)
+
+	// 2. 构建应用，配置所有注册的 stage
 	// 构建时需要同时访问 systems 和 config，所以都要加锁
 	ab.systemsMu.Lock()
 	defer ab.systemsMu.Unlock()
@@ -151,9 +175,12 @@ func (ab *ApplicationBuilder) Run() error {
 			return nil
 
 		case <-ticker.C:
-			// 更新时间资源（内部维护和resource store）
-			app.GetTime().Update()
-			SetResource(app, *app.GetTime())
+			// 更新时间资源（如果使用了 TimePlugin）
+			time := app.GetTime()
+			if time != nil {
+				time.Update()
+				SetResource(app, *time)
+			}
 			
 			// 优先检查内置事件（AppExit），确保最高优先级
 			if reader != nil {

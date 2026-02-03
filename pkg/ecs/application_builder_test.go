@@ -8,6 +8,18 @@ import (
 	"time"
 )
 
+// testBuilder 创建一个带默认插件的测试用 ApplicationBuilder
+func testBuilder() *ApplicationBuilder {
+	return NewApplicationBuilder().
+		AddPlugins(DefaultPlugins()...)
+}
+
+// testBuilderMinimal 创建一个没有任何插件的测试用 ApplicationBuilder
+// 用于需要精确控制系统数量的测试
+func testBuilderMinimal() *ApplicationBuilder {
+	return NewApplicationBuilder()
+}
+
 // 测试系统 - 启动系统
 type startupTestSystem struct {
 	count int32
@@ -37,7 +49,7 @@ func TestApplicationBuilder(t *testing.T) {
 	updateSys := &updateTestSystem{}
 
 	// 创建应用
-	app := NewApplicationBuilder().
+	app := testBuilder().
 		AddSystem(StartupStageName, startupSys).
 		AddSystem(UpdateStageName, updateSys).
 		Build()
@@ -65,7 +77,7 @@ func TestApplicationRunWithExit(t *testing.T) {
 	startupSys := &startupTestSystem{}
 	updateSys := &updateTestSystem{}
 
-	builder := NewApplicationBuilder().
+	builder := testBuilder().
 		AddSystem(StartupStageName, startupSys).
 		AddSystem(UpdateStageName, updateSys).
 		SetTargetFPS(60)
@@ -131,7 +143,7 @@ func TestMultipleStartupAndUpdateSystems(t *testing.T) {
 	sys2 := &startupTestSystem{}
 	updateSys := &updateTestSystem{}
 
-	builder := NewApplicationBuilder().
+	builder := testBuilderMinimal().
 		AddSystems(StartupStageName, sys1, sys2).
 		AddSystem(UpdateStageName, updateSys)
 
@@ -170,7 +182,7 @@ func TestUpdateLoopConfig(t *testing.T) {
 	}
 
 	// 测试自定义配置
-	builder := NewApplicationBuilder().
+	builder := testBuilder().
 		SetTargetFPS(30).
 		SetUpdateLoopConfig(&UpdateLoopConfig{
 			TargetFPS:      30,
@@ -196,7 +208,7 @@ func TestApplicationBuilderChaining(t *testing.T) {
 	sys1 := &startupTestSystem{}
 	sys2 := &updateTestSystem{}
 
-	builder := NewApplicationBuilder().
+	builder := testBuilder().
 		AddSystem(StartupStageName, sys1).
 		AddSystem(StartupStageName, sys1).
 		AddSystem(UpdateStageName, sys2).
@@ -219,7 +231,7 @@ func TestStageOnlyExecution(t *testing.T) {
 	startupSys := &startupTestSystem{}
 	updateSys := &updateTestSystem{}
 
-	app := NewApplicationBuilder().
+	app := testBuilder().
 		AddSystem(StartupStageName, startupSys).
 		AddSystem(UpdateStageName, updateSys).
 		Build()
@@ -252,7 +264,7 @@ func TestIntegrationBuilderRun(t *testing.T) {
 		atomic.AddInt32(&updateCount, 1)
 	})
 
-	builder := NewApplicationBuilder().
+	builder := testBuilder().
 		AddSystem(StartupStageName, initSystem).
 		AddSystem(UpdateStageName, updateSystem).
 		SetTargetFPS(100)
