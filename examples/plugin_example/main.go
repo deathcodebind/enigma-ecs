@@ -17,7 +17,7 @@ type SimplePlugin struct{}
 
 func (sp SimplePlugin) Build(app plugin.PluginContext) {
 	builder := app.GetBuilder().(*ecs.ApplicationBuilder)
-	builder.AddSystem("Startup", system.SystemFunc(func(commands *command.Commands) {
+	builder.AddSystem(ecs.StartupStageName, system.SystemFunc(func(commands *command.Commands) {
 		fmt.Println("[SimplePlugin] Initialized (no configuration needed)")
 	}))
 }
@@ -35,7 +35,7 @@ type LogPlugin struct {
 func (lp LogPlugin) Build(app plugin.PluginContext) {
 	builder := app.GetBuilder().(*ecs.ApplicationBuilder)
 	
-	builder.AddSystem("Startup", system.SystemFunc(func(commands *command.Commands) {
+	builder.AddSystem(ecs.StartupStageName, system.SystemFunc(func(commands *command.Commands) {
 		if lp.verbose {
 			fmt.Printf("[%s] Log plugin initialized (verbose mode)\n", lp.prefix)
 		} else {
@@ -91,7 +91,7 @@ func (sp *StatsPlugin) Build(app plugin.PluginContext) {
 	builder := app.GetBuilder().(*ecs.ApplicationBuilder)
 	appRef := builder.GetApplication()
 	
-	builder.AddSystem("Update", system.SystemFunc(func(commands *command.Commands) {
+	builder.AddSystem(ecs.UpdateStageName, system.SystemFunc(func(commands *command.Commands) {
 		sp.frameCount++
 		if sp.frameCount%sp.interval == 0 {
 			fmt.Printf("[Stats] Frame: %d/%d\n", sp.frameCount, sp.maxFrames)

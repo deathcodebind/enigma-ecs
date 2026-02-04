@@ -2,7 +2,7 @@
 
 一个高性能、类型安全的 Go ECS (Entity Component System) 框架。
 
-> **当前版本：v0.2.0**  
+> **当前版本：v0.2.1-dev** (开发中)  
 > 稳定版本：[v0.2.0](https://github.com/yourusername/enigma-ecs/tree/v0.2.0)
 
 ## 特性

@@ -2,6 +2,7 @@ package ecs
 
 import (
 	"enigma-ecs/pkg/ecs/plugin"
+	"enigma-ecs/pkg/ecs/resource"
 	"enigma-ecs/pkg/ecs/system"
 	"enigma-ecs/pkg/log"
 	"github.com/go-gl/glfw/v3.3/glfw"
@@ -184,26 +185,29 @@ func newDefaultRunner() AppRunner {
 		runtime.LockOSThread()
 		defer runtime.UnlockOSThread()
 
-		log.Info("ecs.app", "Initializing window on main thread")
-		// 在主线程中初始化窗口（GLFW 要求）
-		cfg, _ := app.GetWindowConfig()
-		log.Info("ecs.app", "Creating GLFW window", "width", cfg.Width, "height", cfg.Height)
-		window, err := createGLFWWindow(cfg)
-		if err != nil {
-			log.Error("ecs.app", "Failed to initialize window", "error", err)
-			return err
+		// 仅在 Window 资源类型已注册时初始化窗口
+		if resource.GlobalGetID[*Window]() != 0 {
+			log.Info("ecs.app", "Initializing window on main thread")
+			// 在主线程中初始化窗口（GLFW 要求）
+			cfg, _ := app.GetWindowConfig()
+			log.Info("ecs.app", "Creating GLFW window", "width", cfg.Width, "height", cfg.Height)
+			window, err := createGLFWWindow(cfg)
+			if err != nil {
+				log.Error("ecs.app", "Failed to initialize window", "error", err)
+				return err
+			}
+			
+			// Window 资源类型已经在 WindowPlugin.Build() 时预先注册
+			// 这里只需要设置资源值即可
+			log.Info("ecs.app", "Setting window resource", "tick", app.GetCurrentTick())
+			app.window = window
+			ok := SetResource(app, window)
+			log.Info("ecs.app", "Window SetResource returned", "ok", ok, "tick", app.GetCurrentTick())
+			
+			// 验证资源已设置
+			_, hasWindow := GetResource[*Window](app)
+			log.Info("ecs.app", "Window resource initialized", "found", hasWindow)
 		}
-		
-		// Window 资源类型已经在 WindowPlugin.Build() 时预先注册
-		// 这里只需要设置资源值即可
-		log.Info("ecs.app", "Setting window resource", "tick", app.GetCurrentTick())
-		app.window = window
-		ok := SetResource(app, window)
-		log.Info("ecs.app", "Window SetResource returned", "ok", ok, "tick", app.GetCurrentTick())
-		
-		// 验证资源已设置
-		_, hasWindow := GetResource[*Window](app)
-		log.Info("ecs.app", "Window resource initialized", "found", hasWindow)
 
 		log.Info("ecs.app", "Running startup stage", "tick", app.GetCurrentTick())
 		
@@ -226,11 +230,13 @@ func newDefaultRunner() AppRunner {
 				return nil
 			default:
 				// 轮询窗口事件（必须在主线程）
-				glfw.PollEvents()
-				if app.window != nil && app.window.ShouldClose() {
+				if app.window != nil {
+					glfw.PollEvents()
+					if app.window.ShouldClose() {
 					log.Info("ecs.app", "Window requested close")
 					app.Exit()
 					return nil
+					}
 				}
 
 				// 更新时间资源（如果使用了 TimePlugin）

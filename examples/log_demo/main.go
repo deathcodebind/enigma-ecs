@@ -58,8 +58,8 @@ func runExample(level log.Level) {
 		}
 	})
 
-	builder.AddSystem("startup", startupSys)
-	builder.AddSystem("update", updateSys)
+	builder.AddSystem(ecs.StartupStageName, startupSys)
+	builder.AddSystem(ecs.UpdateStageName, updateSys)
 
 	builder.Run()
 }

@@ -68,7 +68,8 @@ type DamageEvent struct {
 
 func main() {
 	builder := ecs.NewApplicationBuilder().
-		EnableDebugLog(log.LevelInfo)
+		EnableDebugLog(log.LevelInfo).
+		AddPlugins(ecs.DefaultCorePlugins())
 	app := builder.GetApplication()
 
 	// 注册组件

@@ -44,6 +44,26 @@ func DefaultPlugins() interface{} {
 	return plugins
 }
 
+// DefaultCorePlugins 返回不包含图形系统的默认插件组合
+// 适用于早期或无窗口示例
+func DefaultCorePlugins() interface{} {
+	plugs := NewOrderedPlugins(
+		OrderedPlugin{
+			Plugin: NewComponentRegistryPlugin(),
+			Order:  OrderComponentRegistry,
+		},
+		OrderedPlugin{
+			Plugin: TimePlugin{},
+			Order:  OrderTime,
+		},
+		OrderedPlugin{
+			Plugin: AppExitHandlerPlugin{},
+			Order:  OrderAppLifecycle,
+		},
+	)
+	return plugs
+}
+
 // MinimalPlugins 返回最小插件集合
 // 仅包含绝对必要的插件
 func MinimalPlugins() plugin.Plugins {
