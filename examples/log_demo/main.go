@@ -60,7 +60,6 @@ func runExample(level log.Level) {
 
 	builder.AddSystem("startup", startupSys)
 	builder.AddSystem("update", updateSys)
-	builder.SetTargetFPS(100) // Fast for testing
 
 	builder.Run()
 }

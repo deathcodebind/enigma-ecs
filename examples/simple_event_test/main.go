@@ -17,7 +17,6 @@ type SimpleEvent struct {
 
 func main() {
 	builder := ecs.NewApplicationBuilder().
-		SetTargetFPS(5).
 		EnableDebugLog(log.LevelDebug)
 	app := builder.GetApplication()
 

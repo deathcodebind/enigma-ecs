@@ -29,7 +29,7 @@ func main() {
 	// builder := ecs.NewApplicationBuilder().EnableDebugLog(log.LevelDebug)   // 看实体/组件操作
 	// builder := ecs.NewApplicationBuilder().EnableDebugLog(log.LevelTrace)   // 看完整执行流程
 
-	builder := ecs.NewApplicationBuilder().SetTargetFPS(60)
+	builder := ecs.NewApplicationBuilder()
 	app := builder.GetApplication()
 	emitExit := func() {
 		(&ecs.AppExit{ExitCode: 0, Reason: "completed one circle"}).Emit(app)

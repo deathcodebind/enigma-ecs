@@ -7,15 +7,41 @@ import (
 // DefaultPlugins 返回默认插件集合
 // 包含运行 ECS 应用所需的所有核心插件
 //
-// 设计原则：
-// - 事件系统和日志系统是框架的核心基础设施，始终内置不需插件化
-//   * 事件系统：所有系统都依赖，是系统通信的核心机制
-//   * 日志系统：框架级诊断工具，频繁使用，插件化徒增复杂度
-// - 只有可选的、独立的功能（如 TimePlugin）适合插件化
-func DefaultPlugins() plugin.Plugins {
-	return plugin.NewPlugins(
-		TimePlugin{}, // 唯一可插件化的核心功能
+// 插件执行顺序（从小到大）：
+// 1. ComponentRegistryPlugin (Order=10) - 注册所有组件类型
+// 2. WindowPlugin (Order=20) - 初始化窗口资源
+// 3. TimePlugin (Order=30) - 提供时间资源
+// 4. RenderPlugin (Order=40) - 使用窗口初始化渲染系统
+// 5. AppExitHandlerPlugin (Order=50) - 处理应用退出事件
+//
+// 这个顺序确保了：
+// - 组件类型在资源初始化之前注册
+// - 窗口在渲染系统之前初始化
+// - 所有插件可以在 Build 时访问之前插件注册的资源
+func DefaultPlugins() interface{} {
+	plugins := NewOrderedPlugins(
+		OrderedPlugin{
+			Plugin: NewComponentRegistryPlugin(),
+			Order:  OrderComponentRegistry,
+		},
+		OrderedPlugin{
+			Plugin: &WindowPlugin{},
+			Order:  OrderWindow,
+		},
+		OrderedPlugin{
+			Plugin: TimePlugin{},
+			Order:  OrderTime,
+		},
+		OrderedPlugin{
+			Plugin: NewRenderPlugin().Build(),
+			Order:  OrderRender,
+		},
+		OrderedPlugin{
+			Plugin: AppExitHandlerPlugin{},
+			Order:  OrderAppLifecycle,
+		},
 	)
+	return plugins
 }
 
 // MinimalPlugins 返回最小插件集合

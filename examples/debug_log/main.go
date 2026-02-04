@@ -34,7 +34,7 @@ func main() {
 }
 
 func runGame(enableDebug bool) {
-	builder := ecs.NewApplicationBuilder().SetTargetFPS(60)
+	builder := ecs.NewApplicationBuilder()
 
 	if enableDebug {
 		builder.EnableDebugLog(log.LevelInfo)

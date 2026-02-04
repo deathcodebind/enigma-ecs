@@ -111,14 +111,8 @@ func TestResourceCRUD(t *testing.T) {
 
 func TestTimeResource(t *testing.T) {
 	// Create application with default plugins (includes TimePlugin)
-	builder := NewApplicationBuilder().AddPlugins(DefaultPlugins()...)
+	builder := NewApplicationBuilder().AddPlugins(DefaultPlugins())
 	app := builder.Build()
-	
-	// Run startup stage to initialize TimePlugin resources
-	startupStage := app.GetDispatcher().GetStage("startup")
-	if startupStage != nil {
-		app.GetDispatcher().UpdateWithStageName("startup")
-	}
 	
 	// Time should be registered by TimePlugin during Build()
 	if !HasResource[Time](app) {

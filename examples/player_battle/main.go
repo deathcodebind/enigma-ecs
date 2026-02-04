@@ -68,7 +68,6 @@ type DamageEvent struct {
 
 func main() {
 	builder := ecs.NewApplicationBuilder().
-		SetTargetFPS(10).
 		EnableDebugLog(log.LevelInfo)
 	app := builder.GetApplication()
 

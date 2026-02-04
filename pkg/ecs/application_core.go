@@ -16,6 +16,34 @@ import (
 	"sync"
 )
 
+// AppRunner 定义应用程序运行器的函数签名
+// 运行器在主线程中执行，负责控制事件循环和更新调用
+type AppRunner func(*Application) error
+
+// Stage 常量定义（参考 flecs 的内置阶段）
+const (
+	// StartupStageName 启动 stage 名称（仅执行一次）
+	StartupStageName = "startup"
+	// PreUpdateStageName 更新前准备 stage
+	PreUpdateStageName = "pre_update"
+	// UpdateStageName 核心逻辑更新 stage
+	UpdateStageName = "update"
+	// PostUpdateStageName 更新后处理 stage
+	PostUpdateStageName = "post_update"
+	// RenderExtractStageName 渲染提取阶段（将主世界数据提取到渲染世界）
+	RenderExtractStageName = "render_extract"
+	// RenderPrepareStageName 渲染准备阶段（准备 GPU 资源）
+	RenderPrepareStageName = "render_prepare"
+	// RenderQueueStageName 渲染队列阶段（生成绘制命令）
+	RenderQueueStageName = "render_queue"
+	// RenderStageName 渲染执行阶段（执行绘制命令）
+	RenderStageName = "render"
+	// PostRenderStageName 渲染后处理 stage
+	PostRenderStageName = "post_render"
+	// LastStageName 最后清理 stage
+	LastStageName = "last"
+)
+
 // Application 是整个 ECS 系统的主要入口点，集成了所有功能。
 type Application struct {
 	world        *world.World
@@ -29,6 +57,13 @@ type Application struct {
 	eventWriter  *event.EventWriter
 	eventReader  *event.EventReader
 	time         *Time // 全局时间资源（内部维护）
+	runner       AppRunner // 自定义应用运行器
+	runnerMu     sync.Mutex // 保护 runner 的锁
+	windowConfig WindowConfig // 窗口配置
+	windowCfgMu  sync.Mutex // 保护 windowConfig 的锁
+	
+	// 强引用关键资源，防止 GC 回收
+	window *Window // 保持对 Window 对象的强引用，确保其不被 GC 释放
 }
 
 // NewApplication 创建一个新的应用实例。
@@ -53,6 +88,8 @@ func NewApplication() *Application {
 		eventWriter:  writer,
 		eventReader:  reader,
 		time:         nil, // Time 现在通过插件初始化
+		runner:       nil, // 使用默认 runner
+		windowConfig: DefaultWindowConfig(), // 默认窗口配置
 	}
 }
 
@@ -98,6 +135,38 @@ func (app *Application) Update() world.Tick {
 // Dispatch 执行 dispatcher 中的所有阶段（基于 stages）。
 func (app *Application) Dispatch() {
 	app.dispatcher.Update()
+}
+
+// UpdateStage 执行指定阶段的所有系统
+func (app *Application) UpdateStage(stageName string) {
+	if stageName == StartupStageName {
+		app.dispatcher.UpdateWithStageNameSerial(stageName)
+		return
+	}
+	app.dispatcher.UpdateWithStageName(stageName)
+}
+
+// UpdateStageAndAdvanceTick 执行指定 stage，并可选择推进 tick
+func (app *Application) UpdateStageAndAdvanceTick(stageName string, advanceTick bool) {
+	if stageName == StartupStageName {
+		app.dispatcher.UpdateWithStageNameAndTickSerial(stageName, advanceTick)
+		return
+	}
+	app.dispatcher.UpdateWithStageNameAndTick(stageName, advanceTick)
+}
+
+// setRunner 设置自定义的应用运行器（包内使用）
+func (app *Application) setRunner(runner AppRunner) {
+	app.runnerMu.Lock()
+	defer app.runnerMu.Unlock()
+	app.runner = runner
+}
+
+// getRunner 获取当前的应用运行器（包内使用）
+func (app *Application) getRunner() AppRunner {
+	app.runnerMu.Lock()
+	defer app.runnerMu.Unlock()
+	return app.runner
 }
 
 // SpawnEntity 创建一个新实体。
@@ -285,9 +354,7 @@ type observerCommandExecutor struct {
 }
 
 func (ce *observerCommandExecutor) SpawnEntity(entityID world.EntityID, componentIDs []component.ID, components map[component.ID]interface{}) world.EntityID {
-	arcStorage := ce.world.GetArchetypeStorage()
-	arcStorage.AddEntity(entityID, ce.tick, componentIDs, components)
-	return entityID
+	return ce.world.SpawnEntityWithID(entityID, componentIDs, components)
 }
 
 func (ce *observerCommandExecutor) DespawnEntity(entityID world.EntityID) {
@@ -370,6 +437,20 @@ func (app *Application) Exit() {
 // GetAppExitChannel 返回应用退出通道（用于 select 阻塞式等待）
 func (app *Application) GetAppExitChannel() <-chan struct{} {
 	return app.exitChan
+}
+
+// SetWindowConfig 设置窗口配置
+func (app *Application) SetWindowConfig(cfg WindowConfig) {
+	app.windowCfgMu.Lock()
+	defer app.windowCfgMu.Unlock()
+	app.windowConfig = cfg
+}
+
+// GetWindowConfig 获取窗口配置
+func (app *Application) GetWindowConfig() (WindowConfig, bool) {
+	app.windowCfgMu.Lock()
+	defer app.windowCfgMu.Unlock()
+	return app.windowConfig, true
 }
 
 // GetTime 返回全局时间资源

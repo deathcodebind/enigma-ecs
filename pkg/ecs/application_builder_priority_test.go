@@ -4,14 +4,12 @@ import (
 	"enigma-ecs/pkg/ecs/command"
 	"enigma-ecs/pkg/ecs/system"
 	"testing"
-	"time"
 )
 
 // TestAppExitPriority 测试 AppExit 事件的优先级
 // 验证 AppExit 事件在帧开始时优先处理，而不是在帧末尾
 func TestAppExitPriority(t *testing.T) {
-	builder := testBuilder().
-		SetTargetFPS(10)
+	builder := testBuilderMinimal()
 	
 	app := builder.GetApplication()
 	
@@ -39,21 +37,33 @@ func TestAppExitPriority(t *testing.T) {
 	})
 	
 	builder.AddSystem(UpdateStageName, testSys)
-	
-	// 在后台运行应用
-	done := make(chan error, 1)
-	go func() {
-		done <- builder.Run()
-	}()
-	
-	// 等待一段时间或应用退出
-	select {
-	case err := <-done:
-		if err != nil {
-			t.Fatalf("Application run failed: %v", err)
+
+	builder.SetRunner(func(app *Application) error {
+		for i := 0; i < 10; i++ {
+			reader := app.GetEventReader()
+			if reader != nil {
+				for {
+					evt, ok := reader.Read()
+					if !ok {
+						break
+					}
+					switch evt.(type) {
+					case *AppExit, AppExit:
+						app.Exit()
+						return nil
+					}
+				}
+			}
+
+			app.UpdateStage(UpdateStageName)
+			app.ProcessStoredEvents()
 		}
-	case <-time.After(2 * time.Second):
-		t.Fatal("Test timeout - application did not exit")
+		return nil
+	})
+	
+	// 运行应用
+	if err := builder.Run(); err != nil {
+		t.Fatalf("Application run failed: %v", err)
 	}
 	
 	// 验证结果

@@ -156,6 +156,12 @@ func (cr *ComponentRegistry) isTagByID(id component.ID) bool {
 	return ok
 }
 
+// GetTypeRegistry returns the underlying type registry.
+// This allows other systems to build archetype storage aligned with the global registry.
+func (cr *ComponentRegistry) GetTypeRegistry() *component.TypeRegistry {
+	return cr.typeRegistry
+}
+
 // Global registry
 var globalRegistry = NewComponentRegistry(component.NewTypeRegistry())
 

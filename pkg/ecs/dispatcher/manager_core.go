@@ -92,9 +92,7 @@ type commandExecutor struct {
 
 // SpawnEntity implements CommandExecutor.
 func (ce *commandExecutor) SpawnEntity(entityID world.EntityID, componentIDs []component.ID, components map[component.ID]interface{}) world.EntityID {
-	arcStorage := ce.world.GetArchetypeStorage()
-	arcStorage.AddEntity(entityID, ce.tick, componentIDs, components)
-	return entityID
+	return ce.world.SpawnEntityWithID(entityID, componentIDs, components)
 }
 
 // DespawnEntity implements CommandExecutor.
@@ -316,7 +314,7 @@ func (d *Dispatcher) executeEntries(entries []*systemEntry) {
 	if len(entries) == 0 {
 		return
 	}
-	log.Trace("ecs.dispatcher", "Executing system entries", "count", len(entries))
+	log.Trace("ecs.dispatcher", "Executing system entries", "count", len(entries), "currentTick", d.world.CurrentTick())
 	defer log.BeginScope("ecs.dispatcher")()
 
 	batches := buildBatches(entries)
@@ -351,6 +349,39 @@ func (d *Dispatcher) executeEntries(entries []*systemEntry) {
 			for _, cmd := range buf.GetCommands() {
 				cmd.Execute(executor)
 			}
+		}
+	}
+}
+
+// executeEntriesSerial executes systems serially (no parallel batches).
+// This is useful for Startup stage where dependencies on shared resources need strict ordering.
+func (d *Dispatcher) executeEntriesSerial(entries []*systemEntry) {
+	if len(entries) == 0 {
+		return
+	}
+	log.Trace("ecs.dispatcher", "Executing system entries (serial)", "count", len(entries), "currentTick", d.world.CurrentTick())
+	defer log.BeginScope("ecs.dispatcher")()
+
+	// Sort by order but execute serially without batching
+	sort.Slice(entries, func(i, j int) bool { return entries[i].order < entries[j].order })
+	
+	queryCtx := system.NewQueryContext(d.world.ComponentStore())
+	executor := &commandExecutor{world: d.world, tick: d.world.CurrentTick()}
+	
+	for _, entry := range entries {
+		if entry.sys == nil {
+			continue
+		}
+		
+		buf := command.NewCommands(d.world.CurrentTick())
+		ctx := &system.Context{Commands: buf, Query: queryCtx, Events: d.eventWriter, Event: nil}
+		
+		// Execute directly without goroutine
+		entry.sys.Run(ctx)
+		
+		// Execute commands immediately
+		for _, cmd := range buf.GetCommands() {
+			cmd.Execute(executor)
 		}
 	}
 }
@@ -562,8 +593,19 @@ func (d *Dispatcher) GetStage(name string) *SystemStage {
 	return d.stageIndex[name]
 }
 
-// UpdateWithStageName 仅执行指定 stage 的系统
+// UpdateWithStageName 仅执行指定 stage 的系统（不推进 tick）
 func (d *Dispatcher) UpdateWithStageName(stageName string) {
+	d.UpdateWithStageNameAndTick(stageName, false)
+}
+
+// UpdateWithStageNameSerial 仅执行指定 stage 的系统（串行，不推进 tick）
+func (d *Dispatcher) UpdateWithStageNameSerial(stageName string) {
+	d.UpdateWithStageNameAndTickSerial(stageName, false)
+}
+
+// UpdateWithStageNameAndTick 仅执行指定 stage 的系统，可选择是否推进 tick
+// advanceTick: 是否在执行后推进到下一个 tick（通常只在 PostUpdate 之后调用）
+func (d *Dispatcher) UpdateWithStageNameAndTick(stageName string, advanceTick bool) {
 	d.mu.Lock()
 	defer d.mu.Unlock()
 
@@ -585,5 +627,35 @@ func (d *Dispatcher) UpdateWithStageName(stageName string) {
 	after := d.collectStageEntries(afterStageName(stageName))
 	d.executeEntries(after)
 
-	d.world.NextTick()
+	if advanceTick {
+		d.world.NextTick()
+	}
+}
+
+// UpdateWithStageNameAndTickSerial 仅执行指定 stage 的系统（串行），可选择是否推进 tick
+func (d *Dispatcher) UpdateWithStageNameAndTickSerial(stageName string, advanceTick bool) {
+	d.mu.Lock()
+	defer d.mu.Unlock()
+
+	stage, ok := d.stageIndex[stageName]
+	if !ok {
+		return
+	}
+
+	// 执行 before stage（串行）
+	before := d.collectStageEntries(beforeStageName(stageName))
+	d.executeEntriesSerial(before)
+
+	// 执行 stage 本身（串行）
+	stageEntries := d.collectStageEntries(stageName)
+	combined := append(stageEntries, d.wrapStageSystems(stage)...)
+	d.executeEntriesSerial(combined)
+
+	// 执行 after stage（串行）
+	after := d.collectStageEntries(afterStageName(stageName))
+	d.executeEntriesSerial(after)
+
+	if advanceTick {
+		d.world.NextTick()
+	}
 }

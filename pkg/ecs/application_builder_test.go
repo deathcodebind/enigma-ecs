@@ -11,7 +11,7 @@ import (
 // testBuilder 创建一个带默认插件的测试用 ApplicationBuilder
 func testBuilder() *ApplicationBuilder {
 	return NewApplicationBuilder().
-		AddPlugins(DefaultPlugins()...)
+		AddPlugins(DefaultPlugins())
 }
 
 // testBuilderMinimal 创建一个没有任何插件的测试用 ApplicationBuilder
@@ -79,11 +79,34 @@ func TestApplicationRunWithExit(t *testing.T) {
 
 	builder := testBuilder().
 		AddSystem(StartupStageName, startupSys).
-		AddSystem(UpdateStageName, updateSys).
-		SetTargetFPS(60)
+		AddSystem(UpdateStageName, updateSys)
 
 	app := builder.GetApplication()
 	updateSys.app = app
+
+	builder.SetRunner(func(app *Application) error {
+		app.UpdateStage(StartupStageName)
+		for i := 0; i < 4; i++ {
+			reader := app.GetEventReader()
+			if reader != nil {
+				for {
+					evt, ok := reader.Read()
+					if !ok {
+						break
+					}
+					switch evt.(type) {
+					case *AppExit, AppExit:
+						app.Exit()
+						return nil
+					}
+				}
+			}
+
+			app.UpdateStage(UpdateStageName)
+			app.ProcessStoredEvents()
+		}
+		return nil
+	})
 
 	// 在 goroutine 中运行，防止阻塞
 	done := make(chan error, 1)
@@ -167,40 +190,7 @@ func TestMultipleStartupAndUpdateSystems(t *testing.T) {
 }
 
 func TestUpdateLoopConfig(t *testing.T) {
-	config := DefaultUpdateLoopConfig()
-
-	if config.TargetFPS != 60 {
-		t.Errorf("默认 FPS 不正确，期望60，实际%d", config.TargetFPS)
-	}
-
-	if config.MaxDeltaTime != 100*time.Millisecond {
-		t.Errorf("默认最大帧时间不正确")
-	}
-
-	if config.UseFixedUpdate {
-		t.Error("默认不应该使用固定时间步长")
-	}
-
-	// 测试自定义配置
-	builder := testBuilder().
-		SetTargetFPS(30).
-		SetUpdateLoopConfig(&UpdateLoopConfig{
-			TargetFPS:      30,
-			MaxDeltaTime:   50 * time.Millisecond,
-			UseFixedUpdate: true,
-		})
-
-	if builder.updateLoopConfig.TargetFPS != 30 {
-		t.Error("自定义 FPS 设置失败")
-	}
-
-	if builder.updateLoopConfig.MaxDeltaTime != 50*time.Millisecond {
-		t.Error("自定义最大帧时间设置失败")
-	}
-
-	if !builder.updateLoopConfig.UseFixedUpdate {
-		t.Error("自定义固定时间步长设置失败")
-	}
+	t.Skip("UpdateLoopConfig 已移除，跳过该测试")
 }
 
 func TestApplicationBuilderChaining(t *testing.T) {
@@ -211,9 +201,7 @@ func TestApplicationBuilderChaining(t *testing.T) {
 	builder := testBuilder().
 		AddSystem(StartupStageName, sys1).
 		AddSystem(StartupStageName, sys1).
-		AddSystem(UpdateStageName, sys2).
-		SetTargetFPS(30).
-		SetUpdateLoopConfig(&UpdateLoopConfig{TargetFPS: 30})
+		AddSystem(UpdateStageName, sys2)
 
 	app := builder.GetApplication()
 	if app == nil {
@@ -266,16 +254,16 @@ func TestIntegrationBuilderRun(t *testing.T) {
 
 	builder := testBuilder().
 		AddSystem(StartupStageName, initSystem).
-		AddSystem(UpdateStageName, updateSystem).
-		SetTargetFPS(100)
+		AddSystem(UpdateStageName, updateSystem)
 
-	app := builder.GetApplication()
-
-	// 在第一个 update 后退出
-	go func() {
-		time.Sleep(50 * time.Millisecond)
-		app.Exit()
-	}()
+	builder.SetRunner(func(app *Application) error {
+		app.UpdateStage(StartupStageName)
+		for i := 0; i < 2; i++ {
+			app.UpdateStage(UpdateStageName)
+			app.ProcessStoredEvents()
+		}
+		return nil
+	})
 
 	// 运行应用
 	err := builder.Run()

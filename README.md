@@ -2,8 +2,8 @@
 
 一个高性能、类型安全的 Go ECS (Entity Component System) 框架。
 
-> **当前版本：v0.2.0-dev** (开发中)  
-> 稳定版本：[v0.1.0](https://github.com/yourusername/enigma-ecs/tree/v0.1.0)
+> **当前版本：v0.2.0**  
+> 稳定版本：[v0.2.0](https://github.com/yourusername/enigma-ecs/tree/v0.2.0)
 
 ## 特性
 
@@ -108,6 +108,7 @@ enigma-ecs/
 - 📚 [日志 API 文档](pkg/log/README.md) - 日志系统详细文档
 - 🚀 [日志快速参考](LOG_QUICKREF.md) - 日志使用速查表
 - 📝 [日志集成说明](LOGGING.md) - 框架日志集成详情
+- 📊 [基准测试](BENCHMARKS.md) - 最新基准测试结果
 
 ## 示例
 
@@ -132,6 +133,22 @@ go test -cover ./pkg/...
 
 所有测试通过：✅ 33 个测试用例
 
+## 基准测试
+
+运行命令：
+
+```
+go test ./pkg/ecs -bench . -run ^$ -count=1 -benchtime=200ms
+```
+
+结果（macOS / Apple M2）：
+
+```
+BenchmarkSpawnEntity-8             10000            201800 ns/op
+BenchmarkAddComponents-8             456           1080212 ns/op
+BenchmarkGetComponent-8          6307483                37.21 ns/op
+```
+
 ## 依赖
 
 - Go 1.25.1+
@@ -141,6 +158,19 @@ go test -cover ./pkg/...
 - Go 1.25.1+
 
 ## 版本历史
+
+### v0.2.0 (2026-02-04) - 渲染与窗口系统
+
+**新增与修复：**
+- ✅ 有序插件系统与预注册资源
+- ✅ Startup 串行执行（主线程）
+- ✅ 窗口资源强引用，避免 GC 释放
+- ✅ RenderDevice/RenderSurface 初始化稳定
+- ✅ 相机提取与渲染流程跑通
+- ✅ 渲染主循环事件轮询
+
+**基准测试：**
+- ✅ 添加 ECS 基准测试（实体创建、组件读写）
 
 ### v0.1.0 (2026-02-02) - ECS 核心 + 调试日志
 

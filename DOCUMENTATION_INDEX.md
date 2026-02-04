@@ -12,22 +12,29 @@
    - 设计亮点
    - 使用示例
 
-4. **[技术总结](OBSERVER_EVENT_SYSTEM_SUMMARY.md)**
+4. **[基准测试](BENCHMARKS.md)**
+   - 运行命令
+   - 测试环境
+   - 结果记录
+
+5. **[技术总结](OBSERVER_EVENT_SYSTEM_SUMMARY.md)**
    - Observer 架构设计
    - 技术决策
    
-5. **[Builder 实现总结](APPLICATION_BUILDER_IMPLEMENTATION.md)**
+6. **[Builder 实现总结](APPLICATION_BUILDER_IMPLEMENTATION.md)**
    - Builder 模式实现细节
    - 功能完成清单
    - 测试覆盖
 
-6. **[最终报告](FINAL_REPORT.md)**
+7. **[最终报告](FINAL_REPORT.md)**
    - 项目统计
    - 测试覆盖
 
 ### 📋 参考资料
-7. **[变更日志](CHANGELOG_OBSERVER_EVENT_SYSTEM.md)**
+8. **[变更日志 (Observer)](CHANGELOG_OBSERVER_EVENT_SYSTEM.md)**
    - Observer 事件系统版本历史
+9. **[变更日志 (v0.2.0)](CHANGELOG_0.2.0.md)**
+   - 渲染与窗口系统更新
 
 ## 🔍 按用途查找
 

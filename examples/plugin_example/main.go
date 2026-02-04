@@ -144,7 +144,6 @@ func main() {
 	fmt.Println("Example 1: Simple plugin (no configuration)")
 	app1 := ecs.NewApplicationBuilder().
 		AddPlugin(SimplePlugin{}). // 直接插入
-		SetTargetFPS(60).
 		Build()
 	
 	// 演示2：可配置插件（使用 Builder 模式）
@@ -161,8 +160,7 @@ func main() {
 				WithInterval(30).
 				WithMaxFrames(60).
 				Build(), // 链式配置
-		).
-		SetTargetFPS(60)
+		)
 	
 	fmt.Println("\n--- Running application ---")
 	app2.Run()

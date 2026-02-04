@@ -32,17 +32,23 @@ type World struct {
 
 // NewWorld 创建一个新的 World 实例。
 func NewWorld() *World {
-	// 初始化组件系统
-	componentReg := component.NewTypeRegistry()
-	arcStorage := archetype.NewArchetypeStorage(componentReg)
-	componentRegistry := store.NewComponentRegistry(componentReg)
-	store.SetGlobalRegistry(componentRegistry)
+	// 初始化组件系统（使用全局注册表，避免多 World 重置导致 ID 失效）
+	componentRegistry := store.GetGlobalRegistry()
+	if componentRegistry == nil {
+		componentReg := component.NewTypeRegistry()
+		componentRegistry = store.NewComponentRegistry(componentReg)
+		store.SetGlobalRegistry(componentRegistry)
+	}
+	arcStorage := archetype.NewArchetypeStorage(componentRegistry.GetTypeRegistry())
 	componentStore := store.NewStore(arcStorage, componentRegistry)
 
-	// 初始化资源系统
-	resourceReg := resource.NewTypeRegistry()
-	resourceRegistry := resource.NewRegistry(resourceReg)
-	resource.SetGlobalRegistry(resourceRegistry)
+	// 初始化资源系统（使用全局注册表，避免多 World 重置导致 ID 失效）
+	resourceRegistry := resource.GetGlobalRegistry()
+	if resourceRegistry == nil {
+		resourceReg := resource.NewTypeRegistry()
+		resourceRegistry = resource.NewRegistry(resourceReg)
+		resource.SetGlobalRegistry(resourceRegistry)
+	}
 	resourceStore := resource.NewStore(resourceRegistry)
 
 	return &World{
@@ -64,10 +70,13 @@ func NewWorldFromStore(s *store.Store) *World {
 		return NewWorld()
 	}
 
-	// Initialize resource system
-	resourceReg := resource.NewTypeRegistry()
-	resourceRegistry := resource.NewRegistry(resourceReg)
-	resource.SetGlobalRegistry(resourceRegistry)
+	// Initialize resource system (do not override global registry)
+	resourceRegistry := resource.GetGlobalRegistry()
+	if resourceRegistry == nil {
+		resourceReg := resource.NewTypeRegistry()
+		resourceRegistry = resource.NewRegistry(resourceReg)
+		resource.SetGlobalRegistry(resourceRegistry)
+	}
 	resourceStore := resource.NewStore(resourceRegistry)
 
 	return &World{
@@ -123,6 +132,14 @@ func (w *World) SpawnEntity() EntityID {
 	}
 	// 创建空组件集实体
 	_ = w.archetypeStorage.AddEntity(id, w.CurrentTick(), []component.ID{}, map[component.ID]interface{}{})
+	w.entities.Add(id, w.CurrentTick())
+	return id
+}
+
+// SpawnEntityWithID 使用指定 ID 创建实体（供命令执行器使用）。
+// 注意：调用方需确保 ID 不与现有实体冲突。
+func (w *World) SpawnEntityWithID(id EntityID, componentIDs []component.ID, components map[component.ID]interface{}) EntityID {
+	_ = w.archetypeStorage.AddEntity(id, w.CurrentTick(), componentIDs, components)
 	w.entities.Add(id, w.CurrentTick())
 	return id
 }

@@ -1,9 +1,8 @@
 package ecs
 
 import (
-	"enigma-ecs/pkg/ecs/command"
 	"enigma-ecs/pkg/ecs/plugin"
-	"enigma-ecs/pkg/ecs/system"
+	"enigma-ecs/pkg/log"
 )
 
 // TimePlugin 时间系统插件
@@ -20,11 +19,11 @@ func (tp TimePlugin) Build(app plugin.PluginContext) {
 	// 获取应用实例
 	application := builder.GetApplication()
 	
-	// 在 Startup stage 注册并初始化 Time 资源
-	builder.AddSystem(StartupStageName, system.SystemFunc(func(commands *command.Commands) {
-		// 注册并初始化 Time 资源
-		timeRes := NewTime()
-		RegisterResource[Time](application)
-		SetResource(application, *timeRes)
-	}))
+	// 预先注册 Time 资源类型（在 Build 时）
+	log.Debug("ecs.time", "Pre-registering Time resource type")
+	RegisterResource[Time](application)
+	
+	// 初始化 Time 资源值
+	timeRes := NewTime()
+	SetResource(application, *timeRes)
 }
