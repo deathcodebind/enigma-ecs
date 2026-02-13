@@ -4,8 +4,9 @@ import (
 	"enigma-ecs/pkg/ecs/command"
 	"enigma-ecs/pkg/ecs/world"
 	"enigma-ecs/pkg/log"
-	"github.com/rajveermalviya/go-webgpu/wgpu"
 	"sort"
+
+	"github.com/rajveermalviya/go-webgpu/wgpu"
 )
 
 // ExtractCameraSystem 从主世界提取相机数据到渲染世界
@@ -108,8 +109,8 @@ func (ecs *ExtractCameraSystem) Run(mainWorld *world.World, _ *command.Commands)
 		var textureView *wgpu.TextureView
 
 		// 获取物理窗口尺寸（如果可用）
-		physicalWidth := uint32(1024)  // 默认值
-		physicalHeight := uint32(768)  // 默认值
+		physicalWidth := uint32(1024) // 默认值
+		physicalHeight := uint32(768) // 默认值
 		textureFormat := wgpu.TextureFormat_RGBA8Unorm
 		if renderSurface != nil && renderSurface.IsInitialized() {
 			physicalWidth = renderSurface.GetWidth()

@@ -1,5 +1,10 @@
 # Enigma ECS
 
+> **⚠️ 项目已归档 (ARCHIVED)** - 2026年2月5日
+> 
+> 本项目因Go module系统限制导致架构重构困难而归档。详见 [ARCHIVED.md](./ARCHIVED.md)  
+> **可复用模块**: `pkg/log` 将被独立提取为单独的Go module
+
 一个高性能、类型安全的 Go ECS (Entity Component System) 框架。
 
 > **当前版本：v0.2.1-dev** (开发中)  

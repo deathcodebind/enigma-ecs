@@ -1,5 +1,10 @@
 # Log Package
 
+> **🎯 独立模块计划**
+> 
+> 本包将从enigma-ecs项目中提取，成为独立的Go module。  
+> 零依赖、高性能、适合任何Go项目使用。
+
 A flexible, tracing-style logging package with package-scoped subscriptions.
 
 ## Features

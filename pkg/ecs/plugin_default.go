@@ -68,6 +68,6 @@ func DefaultCorePlugins() interface{} {
 // 仅包含绝对必要的插件
 func MinimalPlugins() plugin.Plugins {
 	return plugin.NewPlugins(
-		// 目前最小集合为空，所有功能都是可选的
+	// 目前最小集合为空，所有功能都是可选的
 	)
 }

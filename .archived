@@ -1,0 +1,3 @@
+ARCHIVED_DATE=2026-02-05
+REASON=Go module circular dependency limitations
+SALVAGEABLE_COMPONENTS=pkg/log

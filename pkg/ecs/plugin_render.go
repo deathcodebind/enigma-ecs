@@ -5,6 +5,7 @@ import (
 	"enigma-ecs/pkg/ecs/plugin"
 	"enigma-ecs/pkg/ecs/system"
 	"enigma-ecs/pkg/log"
+
 	"github.com/rajveermalviya/go-webgpu/wgpu"
 )
 
@@ -36,7 +37,7 @@ func NewRenderAdapter(adapter *wgpu.Adapter) *RenderAdapter {
 	props := adapter.GetProperties()
 	return &RenderAdapter{
 		adapter: adapter,
-		props:    &props,
+		props:   &props,
 	}
 }
 
